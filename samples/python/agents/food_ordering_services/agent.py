@@ -160,7 +160,7 @@ def return_order_form(
     form_data: dict[str, Any],
     tool_context: ToolContext,
     instructions: Optional[str] = None,
-) -> dict[str, Any]:
+) -> str:
     """Returns a structured JSON object for the food order form.
     
     Args:
@@ -296,7 +296,8 @@ def place_order(order_id: str, tool_context: ToolContext) -> dict[str, Any]:
     
     # Initialize blockchain_result to avoid UnboundLocalError
     blockchain_result = None
-        # Attempt blockchain interaction - handle both sync and async contexts
+    
+    # Attempt blockchain interaction - handle both sync and async contexts
     try:
         import asyncio
         import concurrent.futures

@@ -40,8 +40,8 @@ class AgentWithTaskManager(ABC):
     def get_processing_message(self) -> str:
         pass
 
-    def invoke(self, query, session_id) -> str:
-        session = self._runner.session_service.get_session(
+    async def invoke(self, query, session_id) -> str:
+        session = await self._runner.session_service.get_session(
             app_name=self._agent.name,
             user_id=self._user_id,
             session_id=session_id,
@@ -50,25 +50,28 @@ class AgentWithTaskManager(ABC):
             role='user', parts=[types.Part.from_text(text=query)]
         )
         if session is None:
-            session = self._runner.session_service.create_session(
+            session = await self._runner.session_service.create_session(
                 app_name=self._agent.name,
                 user_id=self._user_id,
                 state={},
                 session_id=session_id,
             )
-        events = list(
-            self._runner.run(
-                user_id=self._user_id,
-                session_id=session.id,
-                new_message=content,
-            )
-        )
+        
+        # Use async runner to avoid NoneType await expression error
+        events = []
+        async for event in self._runner.run_async(
+            user_id=self._user_id, session_id=session.id, new_message=content
+        ):
+            events.append(event)
+            if event.is_final_response():
+                break
+        
         if not events or not events[-1].content or not events[-1].content.parts:
             return ''
         return '\n'.join([p.text for p in events[-1].content.parts if p.text])
 
     async def stream(self, query, session_id) -> AsyncIterable[dict[str, Any]]:
-        session = self._runner.session_service.get_session(
+        session = await self._runner.session_service.get_session(
             app_name=self._agent.name,
             user_id=self._user_id,
             session_id=session_id,
@@ -77,7 +80,7 @@ class AgentWithTaskManager(ABC):
             role='user', parts=[types.Part.from_text(text=query)]
         )
         if session is None:
-            session = self._runner.session_service.create_session(
+            session = await self._runner.session_service.create_session(
                 app_name=self._agent.name,
                 user_id=self._user_id,
                 state={},
@@ -332,7 +335,7 @@ class AgentTaskManager(InMemoryTaskManager):
         task_send_params: TaskSendParams = request.params
         query = self._get_user_query(task_send_params)
         try:
-            result = self.agent.invoke(query, task_send_params.sessionId)
+            result = await self.agent.invoke(query, task_send_params.sessionId)
         except Exception as e:
             logger.error(f'Error invoking agent: {e}')
             raise ValueError(f'Error invoking agent: {e}')

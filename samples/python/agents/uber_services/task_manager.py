@@ -60,13 +60,16 @@ class AgentWithTaskManager(ABC):
                 state={},
                 session_id=session_id,
             )
-        events = list(
-            self._runner.run(
-                user_id=self._user_id,
-                session_id=session.id,
-                new_message=content,
-            )
-        )
+        
+        # Use async runner to avoid NoneType await expression error
+        events = []
+        async for event in self._runner.run_async(
+            user_id=self._user_id, session_id=session.id, new_message=content
+        ):
+            events.append(event)
+            if event.is_final_response():
+                break
+        
         if not events or not events[-1].content or not events[-1].content.parts:
             return ''
         return '\n'.join([p.text for p in events[-1].content.parts if p.text])
